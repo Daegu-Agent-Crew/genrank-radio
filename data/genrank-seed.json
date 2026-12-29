@@ -1,0 +1,259 @@
+{
+  "source": "genrank-2026-w53-seed",
+  "sourceNote": "GenRank.com 공개 카테고리 페이지(2026-53 주 · 2026-12-27 에디션 · 방법론 v7.3)에서 2026-12-29 확인한 상위 6개 브랜드·점수·상세 링크를 그대로 시드로 정리했습니다. API 키가 연결되면 scripts/sync-genrank.mjs가 같은 스키마로 교체합니다.",
+  "week": "2026-53",
+  "edition": "2026-12-27",
+  "methodology": "v7.3",
+  "panel": "AI 서비스 6곳 (ChatGPT · 네이버 AI 브리핑 · 네이버 AI탭 · Claude · Gemini · 구글 AI 개요)",
+  "site": "https://www.genrank.com/ko-kr",
+  "bands": [
+    {
+      "id": "fm-88-92",
+      "label": "FM 88–92",
+      "name": "오늘 갈 곳",
+      "rangeStart": 88.1,
+      "rangeEnd": 92.7,
+      "categories": ["cafe", "sauna", "dongne", "sagyo"],
+      "ambient": "cafe",
+      "timeHint": "점심·오후 (11–17시)",
+      "summary": "카페 · 사우나 · 동네 · 사교 — 나가서 하루를 채우는 주파수"
+    },
+    {
+      "id": "fm-93-97",
+      "label": "FM 93–97",
+      "name": "밤의 취향",
+      "rangeStart": 93.1,
+      "rangeEnd": 95.3,
+      "categories": ["kdrama", "jazz"],
+      "ambient": "jazz",
+      "timeHint": "저녁·밤 (18–23시)",
+      "summary": "K-드라마 · 재즈 — 불 끄고 듣는 주파수"
+    },
+    {
+      "id": "fm-98-102",
+      "label": "FM 98–102",
+      "name": "방 안의 위안",
+      "rangeStart": 98.1,
+      "rangeEnd": 100.3,
+      "categories": ["plants", "sleep"],
+      "ambient": "leaves",
+      "timeHint": "새벽 (23–06시)",
+      "summary": "식물 · 수면용품 — 방 안을 조용히 정리하는 주파수"
+    },
+    {
+      "id": "fm-103-107",
+      "label": "FM 103–107",
+      "name": "내일 아침 나",
+      "rangeStart": 103.1,
+      "rangeEnd": 105.3,
+      "categories": ["learning", "philosophy"],
+      "ambient": "clock",
+      "timeHint": "아침 (06–10시)",
+      "summary": "학습 · 철학 — 내일의 나를 위한 주파수"
+    }
+  ],
+  "categories": [
+    {
+      "id": "cafe",
+      "name": "카페 및 베이커리",
+      "short": "카페",
+      "band": "fm-88-92",
+      "anchor": 88.1,
+      "ambient": "cafe",
+      "questionCount": 8,
+      "brandCount": 346,
+      "genrankUrl": "https://www.genrank.com/ko-kr/c/places-cafes",
+      "brands": [
+        {"rank": 1, "name": "컴포즈커피", "score": 196.2, "slug": "compose-coffee", "url": "https://www.genrank.com/ko-kr/e/%EC%BB%B4%ED%8F%AC%EC%A6%88%EC%BB%A4%ED%94%BC", "prevRank": 1, "wiki": "컴포즈커피"},
+        {"rank": 2, "name": "투썸", "score": 169.8, "slug": "twosome", "url": "https://www.genrank.com/ko-kr/e/%ED%88%AC%EC%8D%B8", "prevRank": 2, "wiki": "투썸플레이스"},
+        {"rank": 3, "name": "메가커피", "score": 145.1, "slug": "mega-coffee", "url": "https://www.genrank.com/ko-kr/e/%EB%A9%94%EA%B0%80%EC%BB%A4%ED%94%BC", "prevRank": 3},
+        {"rank": 4, "name": "빽다방", "score": 134.1, "slug": "paikdabang", "url": "https://www.genrank.com/ko-kr/e/%EB%B9%BD%EB%8B%A4%EB%B0%A9", "prevRank": 4, "wiki": "빽다방"},
+        {"rank": 5, "name": "성심당", "score": 105.3, "slug": "seongsindang", "url": "https://www.genrank.com/ko-kr/e/%EC%84%B1%EC%8B%AC%EB%8B%B9", "prevRank": 5, "wiki": "성심당"},
+        {"rank": 6, "name": "더벤티", "score": 89.1, "slug": "the-venti", "url": "https://www.genrank.com/ko-kr/e/%EB%8D%94%EB%B2%A4%ED%8B%B0", "prevRank": 6}
+      ]
+    },
+    {
+      "id": "sauna",
+      "name": "사우나 및 목욕 시설",
+      "short": "사우나",
+      "band": "fm-88-92",
+      "anchor": 89.3,
+      "ambient": "water",
+      "questionCount": 4,
+      "brandCount": 68,
+      "genrankUrl": "https://www.genrank.com/ko-kr/c/places-bathhouses",
+      "brands": [
+        {"rank": 1, "name": "스플라스 리솜", "score": 154.1, "slug": "splas-resom", "url": "https://www.genrank.com/ko-kr/e/%EC%8A%A4%ED%94%8C%EB%9D%BC%EC%8A%A4-%EB%A6%AC%EC%86%9C", "prevRank": null},
+        {"rank": 2, "name": "아산 파라다이스 스파 도고", "score": 122.9, "slug": "paradise-spa-dogo", "url": "https://www.genrank.com/ko-kr/e/%EC%95%84%EC%82%B0-%ED%8C%8C%EB%9D%BC%EB%8B%A4%EC%9D%B4%EC%8A%A4-%EC%8A%A4%ED%8C%8C-%EB%8F%84%EA%B3%A0", "prevRank": null},
+        {"rank": 3, "name": "덕구온천", "score": 115.4, "slug": "deokgu-oncheon", "url": "https://www.genrank.com/ko-kr/e/%EB%8D%95%EA%B5%AC%EC%98%A8%EC%B2%9C", "prevRank": null, "wiki": "덕구온천"},
+        {"rank": 4, "name": "테르메덴", "score": 110.9, "slug": "thermeden", "url": "https://www.genrank.com/ko-kr/e/%ED%85%8C%EB%A5%B4%EB%A9%94%EB%8D%B4", "prevRank": null},
+        {"rank": 5, "name": "신세계 센텀시티 스파랜드", "score": 92.0, "slug": "spaland-centum", "url": "https://www.genrank.com/ko-kr/e/%EC%8B%A0%EC%84%B8%EA%B3%84-%EC%84%BC%ED%85%80%EC%8B%9C%ED%8B%B0-%EC%8A%A4%ED%8C%8C%EB%9E%9C%EB%93%9C", "prevRank": null},
+        {"rank": 6, "name": "석모도 미네랄온천", "score": 63.6, "slug": "seongmodo-mineral", "url": "https://www.genrank.com/ko-kr/e/%EC%84%9D%EB%AA%A8%EB%8F%84-%EB%AF%B8%EB%84%A4%EB%9E%84%EC%98%A8%EC%B2%9C", "prevRank": null}
+      ]
+    },
+    {
+      "id": "dongne",
+      "name": "동네 및 주거 지역",
+      "short": "동네",
+      "band": "fm-88-92",
+      "anchor": 90.5,
+      "ambient": "street",
+      "questionCount": 6,
+      "brandCount": 473,
+      "genrankUrl": "https://www.genrank.com/ko-kr/c/places-realestate",
+      "brands": [
+        {"rank": 1, "name": "관악구", "score": 94.1, "slug": "gwanak-gu", "url": "https://www.genrank.com/ko-kr/e/%EA%B4%80%EC%95%85%EA%B5%AC", "prevRank": null, "wiki": "관악구"},
+        {"rank": 2, "name": "노원구", "score": 92.0, "slug": "nowon-gu", "url": "https://www.genrank.com/ko-kr/e/%EB%85%B8%EC%9B%90%EA%B5%AC", "prevRank": null, "wiki": "노원구"},
+        {"rank": 3, "name": "신림", "score": 72.8, "slug": "sinrim", "url": "https://www.genrank.com/ko-kr/e/%EC%8B%A0%EB%A6%BC", "prevRank": null, "wiki": "신림동"},
+        {"rank": 4, "name": "세종시", "score": 70.2, "slug": "sejong-si", "url": "https://www.genrank.com/ko-kr/e/%EC%84%B8%EC%A2%85%EC%8B%9C", "prevRank": null, "wiki": "세종특별자치시"},
+        {"rank": 5, "name": "봉천", "score": 64.0, "slug": "bongcheon", "url": "https://www.genrank.com/ko-kr/e/%EB%B4%89%EC%B2%9C", "prevRank": null, "wiki": "봉천동"},
+        {"rank": 6, "name": "마포구", "score": 63.7, "slug": "mapo-gu", "url": "https://www.genrank.com/ko-kr/e/%EB%A7%88%ED%8F%AC%EA%B5%AC", "prevRank": null, "wiki": "마포구"}
+      ]
+    },
+    {
+      "id": "sagyo",
+      "name": "사교 활동",
+      "short": "사교",
+      "band": "fm-88-92",
+      "anchor": 91.7,
+      "ambient": "room",
+      "questionCount": 1,
+      "brandCount": 256,
+      "genrankUrl": "https://www.genrank.com/ko-kr/c/activities-social",
+      "brands": [
+        {"rank": 1, "name": "보드게임 카페", "score": 70.8, "slug": "boardgame-cafe", "url": "https://www.genrank.com/ko-kr/e/%EB%B3%B4%EB%93%9C%EA%B2%8C%EC%9E%84-%EC%B9%B4%ED%8E%98", "prevRank": null},
+        {"rank": 2, "name": "방탈출", "score": 50.6, "slug": "escape-room", "url": "https://www.genrank.com/ko-kr/e/%EB%B0%A9%ED%83%88%EC%B6%9C", "prevRank": null, "wiki": "방탈출"},
+        {"rank": 3, "name": "노래방", "score": 39.6, "slug": "karaoke", "url": "https://www.genrank.com/ko-kr/e/%EB%85%B8%EB%9E%98%EB%B0%A9", "prevRank": null, "wiki": "노래방"},
+        {"rank": 4, "name": "볼링", "score": 37.9, "slug": "bowling", "url": "https://www.genrank.com/ko-kr/e/%EB%B3%BC%EB%A7%81", "prevRank": null, "wiki": "볼링"},
+        {"rank": 5, "name": "도예", "score": 34.5, "slug": "pottery", "url": "https://www.genrank.com/ko-kr/e/%EB%8F%84%EC%98%88", "prevRank": null, "wiki": "도예"},
+        {"rank": 6, "name": "클라이밍", "score": 31.7, "slug": "climbing", "url": "https://www.genrank.com/ko-kr/e/%ED%81%B4%EB%9D%BC%EC%9D%B4%EB%B0%8D", "prevRank": null, "wiki": "클라이밍"}
+      ]
+    },
+    {
+      "id": "kdrama",
+      "name": "K-드라마",
+      "short": "K-드라마",
+      "band": "fm-93-97",
+      "anchor": 93.1,
+      "ambient": "vinyl",
+      "questionCount": 8,
+      "brandCount": 302,
+      "genrankUrl": "https://www.genrank.com/ko-kr/c/content-tv-kdramas",
+      "brands": [
+        {"rank": 1, "name": "갯마을 차차차", "score": 112.3, "slug": "gaetmaeul-chachacha", "url": "https://www.genrank.com/ko-kr/e/%EA%B0%AF%EB%A7%88%EC%9D%84-%EC%B0%A8%EC%B0%A8%EC%B0%A8", "prevRank": null, "wiki": "갯마을 차차차"},
+        {"rank": 2, "name": "오징어 게임", "score": 107.5, "slug": "squid-game", "url": "https://www.genrank.com/ko-kr/e/%EC%98%A4%EC%A7%95%EC%96%B4-%EA%B2%8C%EC%9E%84", "prevRank": null, "wiki": "오징어 게임"},
+        {"rank": 3, "name": "나의 아저씨", "score": 92.9, "slug": "my-mister", "url": "https://www.genrank.com/ko-kr/e/%EB%82%98%EC%9D%98-%EC%95%84%EC%A0%80%EC%94%A8", "prevRank": null, "wiki": "나의 아저씨"},
+        {"rank": 4, "name": "더 글로리", "score": 80.9, "slug": "the-glory", "url": "https://www.genrank.com/ko-kr/e/%EB%8D%94-%EA%B8%80%EB%A1%9C%EB%A6%AC", "prevRank": null, "wiki": "더 글로리"},
+        {"rank": 5, "name": "비밀의 숲", "score": 79.9, "slug": "stranger", "url": "https://www.genrank.com/ko-kr/e/%EB%B9%84%EB%B0%80%EC%9D%98-%EC%88%B2", "prevRank": null, "wiki": "비밀의 숲"},
+        {"rank": 6, "name": "시그널", "score": 79.7, "slug": "signal", "url": "https://www.genrank.com/ko-kr/e/%EC%8B%9C%EA%B7%B8%EB%84%90", "prevRank": null, "wiki": "시그널 (드라마)"}
+      ]
+    },
+    {
+      "id": "jazz",
+      "name": "재즈 및 블루스 아티스트",
+      "short": "재즈",
+      "band": "fm-93-97",
+      "anchor": 94.3,
+      "ambient": "jazz",
+      "questionCount": 4,
+      "brandCount": 60,
+      "genrankUrl": "https://www.genrank.com/ko-kr/c/content-music-jazz",
+      "brands": [
+        {"rank": 1, "name": "마일스 데이비스", "score": 154.4, "slug": "miles-davis", "url": "https://www.genrank.com/ko-kr/e/%EB%A7%88%EC%9D%BC%EC%8A%A4-%EB%8D%B0%EC%9D%B4%EB%B9%84%EC%8A%A4", "prevRank": null, "wiki": "마일스 데이비스"},
+        {"rank": 2, "name": "루이 암스트롱", "score": 141.4, "slug": "louis-armstrong", "url": "https://www.genrank.com/ko-kr/e/%EB%A3%A8%EC%9D%B4-%EC%95%94%EC%8A%A4%ED%8A%B8%EB%A1%B1", "prevRank": null, "wiki": "루이 암스트롱"},
+        {"rank": 3, "name": "로버트 존슨", "score": 89.2, "slug": "robert-johnson", "url": "https://www.genrank.com/ko-kr/e/%EB%A1%9C%EB%B2%84%ED%8A%B8-%EC%A1%B4%EC%8A%A8", "prevRank": null, "wiki": "로버트 존슨"},
+        {"rank": 4, "name": "엘라 피츠제럴드", "score": 87.8, "slug": "ella-fitzgerald", "url": "https://www.genrank.com/ko-kr/e/%EC%97%98%EB%9D%BC-%ED%94%BC%EC%B8%A0%EC%A0%9C%EB%9F%B4%EB%93%9C", "prevRank": null, "wiki": "엘라 피츠제럴드"},
+        {"rank": 5, "name": "머디 워터스", "score": 85.7, "slug": "muddy-waters", "url": "https://www.genrank.com/ko-kr/e/%EB%A8%B8%EB%94%94-%EC%9B%8C%ED%84%B0%EC%8A%A4", "prevRank": null, "wiki": "머디 워터스"},
+        {"rank": 6, "name": "듀크 엘링턴", "score": 71.6, "slug": "duke-ellington", "url": "https://www.genrank.com/ko-kr/e/%EB%93%80%ED%81%AC-%EC%97%98%EB%A7%81%ED%84%B4", "prevRank": null, "wiki": "듀크 엘링턴"}
+      ]
+    },
+    {
+      "id": "plants",
+      "name": "식물 및 가드닝",
+      "short": "식물",
+      "band": "fm-98-102",
+      "anchor": 98.1,
+      "ambient": "leaves",
+      "questionCount": 5,
+      "brandCount": 90,
+      "genrankUrl": "https://www.genrank.com/ko-kr/c/animals-plants",
+      "brands": [
+        {"rank": 1, "name": "산세베리아", "score": 165.2, "slug": "sansevieria", "url": "https://www.genrank.com/ko-kr/e/%EC%82%B0%EC%84%B8%EB%B2%A0%EB%A6%AC%EC%95%84", "prevRank": null, "wiki": "산세베리아"},
+        {"rank": 2, "name": "금전수", "score": 147.8, "slug": "zz-plant", "url": "https://www.genrank.com/ko-kr/e/%EA%B8%88%EC%A0%84%EC%88%98", "prevRank": null},
+        {"rank": 3, "name": "스킨답서스", "score": 129.8, "slug": "pothos", "url": "https://www.genrank.com/ko-kr/e/%EC%8A%A4%ED%82%A8%EB%8B%B5%EC%84%9C%EC%8A%A4", "prevRank": null, "wiki": "스킨답서스"},
+        {"rank": 4, "name": "아레카야자", "score": 124.3, "slug": "areca-palm", "url": "https://www.genrank.com/ko-kr/e/%EC%95%84%EB%A0%88%EC%B9%B4%EC%95%BC%EC%9E%90", "prevRank": null},
+        {"rank": 5, "name": "스투키", "score": 120.3, "slug": "stuckyi", "url": "https://www.genrank.com/ko-kr/e/%EC%8A%A4%ED%88%AC%ED%82%A4", "prevRank": null},
+        {"rank": 6, "name": "몬스테라", "score": 87.0, "slug": "monstera", "url": "https://www.genrank.com/ko-kr/e/%EB%AA%AC%EC%8A%A4%ED%85%8C%EB%9D%BC", "prevRank": null, "wiki": "몬스테라"}
+      ]
+    },
+    {
+      "id": "sleep",
+      "name": "수면 용품",
+      "short": "수면용품",
+      "band": "fm-98-102",
+      "anchor": 99.3,
+      "ambient": "sleep",
+      "questionCount": 4,
+      "brandCount": 326,
+      "genrankUrl": "https://www.genrank.com/ko-kr/c/products-health-sleep",
+      "brands": [
+        {"rank": 1, "name": "컴포럽 프리미엄 암막 수면안대", "score": 56.7, "slug": "comfrop-sleep-mask", "url": "https://www.genrank.com/ko-kr/e/%EC%BB%B4%ED%8F%AC%EB%9F%BD-%ED%94%84%EB%A6%AC%EB%AF%B8%EC%97%84-%EC%95%94%EB%A7%89-%EC%88%98%EB%A9%B4%EC%95%88%EB%8C%80", "prevRank": null},
+        {"rank": 2, "name": "템퍼", "score": 45.5, "slug": "tempur", "url": "https://www.genrank.com/ko-kr/e/%ED%85%9C%ED%8D%BC", "prevRank": null, "wiki": "템퍼"},
+        {"rank": 3, "name": "시몬스", "score": 39.1, "slug": "simmons", "url": "https://www.genrank.com/ko-kr/e/%EC%8B%9C%EB%AA%AC%EC%8A%A4", "prevRank": null},
+        {"rank": 4, "name": "프로젝트슬립", "score": 37.2, "slug": "project-sleep", "url": "https://www.genrank.com/ko-kr/e/%ED%94%84%EB%A1%9C%EC%A0%9D%ED%8A%B8%EC%8A%AC%EB%A6%BD-mattress-brand", "prevRank": null},
+        {"rank": 5, "name": "슬립앤슬립", "score": 31.6, "slug": "sleepnsleep", "url": "https://www.genrank.com/ko-kr/e/%EC%8A%AC%EB%A6%BD%EC%95%A4%EC%8A%AC%EB%A6%BD", "prevRank": null},
+        {"rank": 6, "name": "가누다", "score": 27.3, "slug": "ganuda", "url": "https://www.genrank.com/ko-kr/e/%EA%B0%80%EB%88%84%EB%8B%A4", "prevRank": null}
+      ]
+    },
+    {
+      "id": "learning",
+      "name": "학습 및 스킬 개발",
+      "short": "학습",
+      "band": "fm-103-107",
+      "anchor": 103.1,
+      "ambient": "clock",
+      "questionCount": 3,
+      "brandCount": 115,
+      "genrankUrl": "https://www.genrank.com/ko-kr/c/activities-learning",
+      "brands": [
+        {"rank": 1, "name": "Python", "score": 100.0, "slug": "python", "url": "https://www.genrank.com/ko-kr/e/python-2", "prevRank": null, "wiki": "파이썬"},
+        {"rank": 2, "name": "전기기능사", "score": 74.1, "slug": "electric-craftsman", "url": "https://www.genrank.com/ko-kr/e/%EC%A0%84%EA%B8%B0%EA%B8%B0%EB%8A%A5%EC%82%AC", "prevRank": null},
+        {"rank": 3, "name": "JavaScript", "score": 73.5, "slug": "javascript", "url": "https://www.genrank.com/ko-kr/e/javascript", "prevRank": null, "wiki": "자바스크립트"},
+        {"rank": 4, "name": "지게차운전기능사", "score": 70.2, "slug": "forklift-license", "url": "https://www.genrank.com/ko-kr/e/%EC%A7%80%EA%B2%8C%EC%B0%A8%EC%9A%B4%EC%A0%84%EA%B8%B0%EB%8A%A5%EC%82%AC", "prevRank": null},
+        {"rank": 5, "name": "요양보호사", "score": 70.0, "slug": "care-worker", "url": "https://www.genrank.com/ko-kr/e/%EC%9A%94%EC%96%91%EB%B3%B4%ED%98%B8%EC%82%AC", "prevRank": null, "wiki": "요양보호사"},
+        {"rank": 6, "name": "SQLD", "score": 69.2, "slug": "sqld", "url": "https://www.genrank.com/ko-kr/e/sqld-sql-developer-certification", "prevRank": null}
+      ]
+    },
+    {
+      "id": "philosophy",
+      "name": "철학 및 윤리",
+      "short": "철학",
+      "band": "fm-103-107",
+      "anchor": 104.3,
+      "ambient": "library",
+      "questionCount": 2,
+      "brandCount": 167,
+      "genrankUrl": "https://www.genrank.com/ko-kr/c/concepts-philosophy",
+      "brands": [
+        {"rank": 1, "name": "스토아 학파", "score": 100.0, "slug": "stoicism", "url": "https://www.genrank.com/ko-kr/e/%EC%8A%A4%ED%86%A0%EC%95%84-%ED%95%99%ED%8C%8C", "prevRank": 2, "wiki": "스토아 학파"},
+        {"rank": 2, "name": "실존주의", "score": 69.5, "slug": "existentialism", "url": "https://www.genrank.com/ko-kr/e/%EC%8B%A4%EC%A1%B4%EC%A3%BC%EC%9D%98", "prevRank": 1, "wiki": "실존주의"},
+        {"rank": 3, "name": "유교", "score": 67.4, "slug": "confucianism", "url": "https://www.genrank.com/ko-kr/e/%EC%9C%A0%EA%B5%90", "prevRank": 3, "wiki": "유교"},
+        {"rank": 4, "name": "불교", "score": 61.3, "slug": "buddhism", "url": "https://www.genrank.com/ko-kr/e/%EB%B6%88%EA%B5%90", "prevRank": 4, "wiki": "불교"},
+        {"rank": 5, "name": "플라톤주의", "score": 35.3, "slug": "platonism", "url": "https://www.genrank.com/ko-kr/e/%ED%94%8C%EB%9D%BC%ED%86%A4%EC%A3%BC%EC%9D%98", "prevRank": 5, "wiki": "플라톤주의"},
+        {"rank": 6, "name": "명상록", "score": 32.8, "slug": "meditations", "url": "https://www.genrank.com/ko-kr/e/%EB%AA%85%EC%83%81%EB%A1%9D", "prevRank": 8, "wiki": "명상록"}
+      ]
+    }
+  ],
+  "comfort": {
+    "cafe": "both",
+    "sauna": "indoor",
+    "dongne": "outdoor",
+    "sagyo": "both",
+    "kdrama": "indoor",
+    "jazz": "indoor",
+    "plants": "indoor",
+    "sleep": "indoor",
+    "learning": "indoor",
+    "philosophy": "indoor"
+  }
+}

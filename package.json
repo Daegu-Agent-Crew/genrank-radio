@@ -1,0 +1,16 @@
+{
+  "name": "genrank-radio",
+  "version": "0.1.0",
+  "private": true,
+  "description": "주파수 한 칸 옆 — GenRank.com 주간 순위를 아날로그 FM 다이얼·절차적 환경음·15초 방송으로 듣는 라디오 (GenRank 개발·영상 공모전 2027)",
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "og": "python3 scripts/make_og.py",
+    "serve": "cd docs && python3 -m http.server 8137",
+    "verify": "python3 scripts/verify_local.py http://127.0.0.1:8137",
+    "sync": "node scripts/sync-genrank.mjs"
+  },
+  "license": "MIT",
+  "engines": { "node": ">=18" }
+}
