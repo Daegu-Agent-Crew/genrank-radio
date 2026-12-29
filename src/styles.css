@@ -332,3 +332,12 @@ footer.site-footer a { color: var(--quiet); }
   .freq-table .hide-sm { display: none; }
   .kv { grid-template-columns: 88px minmax(0, 1fr); }
 }
+
+/* ── v0.2: 이번 주 한 줄 · 목소리 고르기 ─────────────────────────── */
+.station-week { font-size: 13.5px; color: var(--ink); margin-top: 6px; line-height: 1.5; }
+.week-line { margin: 8px 0 0; font-size: 15px; color: var(--ink); line-height: 1.55; }
+.voice-select {
+  flex: 1; min-width: 0; min-height: 44px; font: inherit; font-size: 14px; color: var(--ink);
+  background: var(--fill); border: 0; border-radius: var(--r-md); padding: 0 12px;
+}
+.voice-select:disabled { color: var(--quiet); }

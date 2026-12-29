@@ -17,17 +17,53 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
-const DOCS = path.join(ROOT, 'docs');
+// 테스트용: GENRANK_DOCS_DIR 로 출력 폴더, GENRANK_DATA_FILE 로 데이터 파일을 바꿀 수 있다(기본은 docs/ 와 live→seed).
+const DOCS = process.env.GENRANK_DOCS_DIR ? path.resolve(process.env.GENRANK_DOCS_DIR) : path.join(ROOT, 'docs');
+const OG_DIR = path.join(ROOT, 'docs');
 const SITE = 'https://daegu-agent-crew.github.io/genrank-radio/';
 
 const LIVE = path.join(ROOT, 'data/genrank-live.json');
-const SEED_PATH = fs.existsSync(LIVE) ? LIVE : path.join(ROOT, 'data/genrank-seed.json');
+const SEED_PATH = process.env.GENRANK_DATA_FILE ? path.resolve(process.env.GENRANK_DATA_FILE)
+  : fs.existsSync(LIVE) ? LIVE : path.join(ROOT, 'data/genrank-seed.json');
 const seed = JSON.parse(fs.readFileSync(SEED_PATH, 'utf8'));
 if (SEED_PATH === LIVE) console.log('using live data: data/genrank-live.json');
+
+/* ── 브라우저와 같은 순수 함수(src/shared.js)를 그대로 불러 쓴다 ─────────── */
+const sharedCtx = { window: {} };
+vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'src/shared.js'), 'utf8'), sharedCtx, { filename: 'src/shared.js' });
+const S = sharedCtx.window.GRShared;
+
+/* ── 데이터 검증: 틀린 데이터로 조용히 잘못된 사이트를 만들지 않는다 ─────── */
+const RANK_STEP_CHECK = 0.2;
+const problems = [];
+const catIds = new Set(seed.categories.map((c) => c.id));
+for (const band of seed.bands) {
+  for (const cid of band.categories) if (!catIds.has(cid)) problems.push(`밴드 ${band.id}: 없는 카테고리 ${cid}`);
+}
+for (const cat of seed.categories) {
+  const ranks = cat.brands.map((b) => b.rank);
+  const expected = cat.brands.map((_, i) => i + 1);
+  if ([...ranks].sort((a, b) => a - b).join(',') !== expected.join(',')) problems.push(`${cat.id}: 순위가 1..${cat.brands.length} 이 아님 (${ranks.join(',')})`);
+  if (cat.brands.length > Math.round(1.2 / RANK_STEP_CHECK)) problems.push(`${cat.id}: 브랜드 ${cat.brands.length}개 — 1.2 MHz 칸에는 6개까지만 들어감`);
+  const slugs = new Set();
+  for (const b of cat.brands) {
+    if (!b.slug || !/^[a-z0-9-]+$/.test(b.slug)) problems.push(`${cat.id}: 브랜드 ${b.name} 의 slug 가 비었거나 영문·숫자·하이픈이 아님 (${b.slug})`);
+    if (slugs.has(b.slug)) problems.push(`${cat.id}: slug 중복 ${b.slug}`);
+    slugs.add(b.slug);
+    if (S.safeUrl(b.url) === '#') problems.push(`${cat.id}: ${b.name} 링크가 https:// 가 아님`);
+    if (!Number.isFinite(Number(b.score))) problems.push(`${cat.id}: ${b.name} 점수가 숫자가 아님`);
+  }
+  if (S.safeUrl(cat.genrankUrl) === '#') problems.push(`${cat.id}: 카테고리 링크가 https:// 가 아님`);
+}
+if (problems.length) {
+  console.error('[build] 데이터 검증 실패 — 사이트를 만들지 않았습니다:\n  - ' + problems.join('\n  - '));
+  process.exit(1);
+}
 
 /* ── 주파수 계산: 카테고리 앵커(1위)에서 0.2 MHz씩 6순위 ───────────────── */
 const RANK_STEP = 0.2;
@@ -60,6 +96,24 @@ for (const band of seed.bands) {
 }
 stations.sort((a, b) => a.freq - b.freq);
 stations.forEach((s, i) => { s.index = i; });
+{
+  const seen = new Map();
+  for (const s of stations) {
+    if (seen.has(s.freqText)) {
+      console.error(`[build] 주파수 충돌: ${s.freqText} MHz 에 ${seen.get(s.freqText)} 와 ${s.name} — 카테고리 anchor 간격을 확인하세요.`);
+      process.exit(1);
+    }
+    seen.set(s.freqText, s.name);
+  }
+}
+// og 이미지가 아직 없으면(새 데이터·새 slug) 메인 이미지로 대신하고 알린다. make_og.py 를 돌린 뒤 다시 빌드하면 개별 이미지가 붙는다.
+const missingOg = [];
+for (const s of stations) {
+  if (!fs.existsSync(path.join(OG_DIR, s.ogImage))) { missingOg.push(s.ogImage); s.ogWanted = s.ogImage; s.ogImage = 'og/main.png'; }
+}
+if (missingOg.length) console.warn(`[build] og 이미지 ${missingOg.length}장이 없어 og/main.png 로 대신합니다 (예: ${missingOg[0]}). npm run og 후 다시 빌드하세요.`);
+const FIRST_FREQ = stations[0].freqText;
+const LAST_FREQ = stations[stations.length - 1].freqText;
 
 const byFreq = Object.fromEntries(stations.map((s) => [s.freqText, s]));
 const stationsOfBand = (bandId) => stations.filter((s) => s.bandId === bandId);
@@ -70,7 +124,8 @@ const bandRange = (band) => {
 };
 
 /* ── 작은 유틸 ─────────────────────────────────────────────────────────── */
-const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const esc = S.esc;
+const href = (u) => esc(S.safeUrl(u));
 const fmt1 = (n) => Number(n).toFixed(1);
 const prevText = (s) => {
   if (s.prevRank == null) return '지난주 순위 미확인';
@@ -82,7 +137,7 @@ const comfortText = { indoor: '실내', outdoor: '야외', both: '실내·야외
 
 /* ── 공통 head ─────────────────────────────────────────────────────────── */
 function head({ title, desc, canonical, ogImage, prefix, extraLd, bodyBand = '', bodyFreq = '' }) {
-  const ld = extraLd ? `<script type="application/ld+json">${JSON.stringify(extraLd)}</script>\n` : '';
+  const ld = extraLd ? `<script type="application/ld+json">${S.jsonForScript(extraLd)}</script>\n` : '';
   return `<!doctype html>
 <html lang="ko">
 <head>
@@ -123,11 +178,11 @@ function chrome(prefix, current) {
     return `<a href="${href}"${cur}>${label}</a>`;
   }).join('');
   return `<header class="topbar">
-  <div class="brand"><a class="brand-title" href="${prefix}index.html">주파수 한 칸 옆</a><span class="brand-sub">AI 1위 대신, 다이얼 한 칸 옆 — FM 88.1에서 107.9까지</span></div>
+  <div class="brand"><a class="brand-title" href="${prefix}index.html">주파수 한 칸 옆</a><span class="brand-sub">AI 1위 대신, 다이얼 한 칸 옆 — FM ${FIRST_FREQ}에서 ${LAST_FREQ}까지 ${stations.length}개 주파수</span></div>
   <nav class="topnav" aria-label="사이트 메뉴">${nav}</nav>
 </header>
 <div class="sourcebar">
-  <span class="src-main">출처: <a href="${seed.site}" target="_blank" rel="noopener">GenRank.com</a><span class="src-long"> — AI 서비스 6곳에 7,051개 질문, 브랜드 순위 데이터</span></span>
+  <span class="src-main">출처: <a href="${href(seed.site)}" target="_blank" rel="noopener">GenRank.com</a><span class="src-long"> — AI 서비스 6곳에 7,051개 질문, 브랜드 순위 데이터</span></span>
   <span class="src-meta"><span class="src-pill"><span class="dot"></span>측정 주 ${seed.week} 주</span><span class="src-long"> · ${seed.edition} 에디션 · 방법론 ${seed.methodology} · ${esc(seed.source)}</span></span>
 </div>`;
 }
@@ -183,7 +238,7 @@ function rankListHTML(st, prefix) {
     return `<li class="rank-item${cur ? ' current' : ''}">
   <span class="rank-no">${s.rank}위</span>
   <div class="r-main"><span class="r-name">${esc(s.name)}${delta}</span><span class="r-sub">${s.freqText} MHz · GenRank 점수 ${fmt1(s.score)}</span></div>
-  <a class="r-link" href="${esc(s.url)}" target="_blank" rel="noopener">GenRank 원본</a>
+  <a class="r-link" href="${href(s.url)}" target="_blank" rel="noopener">GenRank 원본</a>
   <a class="r-link" href="${prefix}${s.page}">주파수 페이지</a>
 </li>`;
   }).join('\n');
@@ -212,7 +267,8 @@ function radioComponent(st, prefix) {
         <div class="readout-side">
           <div class="freq-line"><span class="freq-big" id="freqBig">${st.freqText}</span><span class="freq-mhz">MHz</span><span class="rank-chip" id="stationRank">${esc(st.categoryShort)} ${st.rank}위</span></div>
           <div class="station-name" id="stationName">${esc(st.name)}</div>
-          <div class="station-meta" id="stationMeta">${st.bandLabel} ${esc(st.bandName)} · ${esc(st.categoryName)} · <a href="${esc(st.url)}" target="_blank" rel="noopener">GenRank 「${esc(st.name)}」 상세 페이지</a> · <a href="${esc(st.categoryUrl)}" target="_blank" rel="noopener">${esc(st.categoryName)} 전체 순위</a></div>
+          <div class="station-meta" id="stationMeta">${st.bandLabel} ${esc(st.bandName)} · ${esc(st.categoryName)} · <a href="${href(st.url)}" target="_blank" rel="noopener">GenRank 「${esc(st.name)}」 상세 페이지</a> · <a href="${href(st.categoryUrl)}" target="_blank" rel="noopener">${esc(st.categoryName)} 전체 순위</a></div>
+          <div class="station-week" id="stationWeek">이번 주 한 줄 — ${esc(S.weekLine(st, stationsOfCat(st.categoryId)))}</div>
           <div class="station-score" id="stationScore">GenRank 점수 <strong>${fmt1(st.score)}</strong> · 측정 주 ${seed.week} · ${prevText(st)} · <a href="${prefix}${st.page}">이 주파수 전용 페이지</a></div>
         </div>
       </div>
@@ -224,10 +280,10 @@ function radioComponent(st, prefix) {
         <button class="btn btn-key" id="soundToggle" type="button" aria-pressed="false">소리 켜기</button>
       </div>
       <div class="broadcast" aria-live="polite" style="margin-top:12px">
-        <div class="broadcast-head"><span class="bc-live"><span class="dot"></span>ON AIR · 15초 방송</span><span class="bc-time" id="bcTime">0 / 15초</span></div>
+        <div class="broadcast-head"><span class="bc-live"><span class="dot"></span>ON AIR · 짧은 방송</span><span class="bc-time" id="bcTime">대기 중</span></div>
         <div class="bc-caption" id="bcCaption">치직— ${st.freqText} MHz · ${st.bandLabel} ${esc(st.bandName)} · ${esc(st.categoryShort)}</div>
         <div class="bc-progress"><i id="bcBar"></i></div>
-        <div class="bc-note" id="ttsNote">「소리 켜기」를 누르면 정전기·환경음·15초 방송 멘트가 들립니다. (브라우저 자동재생 정책 때문에 버튼을 눌러야 소리가 켜져요.)</div>
+        <div class="bc-note" id="ttsNote">「소리 켜기」를 누르면 정전기·환경음·짧은 방송 멘트가 들립니다. (브라우저 자동재생 정책 때문에 버튼을 눌러야 소리가 켜져요.)</div>
       </div>
     </section>
   </div>
@@ -248,7 +304,18 @@ function radioComponent(st, prefix) {
         <button class="btn btn-small" type="button" data-mode="auto30" aria-pressed="true">30초마다 다음 주파수</button>
         <button class="btn btn-small" type="button" data-mode="continuous" aria-pressed="false">계속 듣기</button>
       </div>
-      <p class="mode-note" id="modeNote" style="margin:8px 0 0">15초 방송 후 15초 쉬고 30초마다 한 칸 옆으로 자동 이동</p>
+      <p class="mode-note" id="modeNote" style="margin:8px 0 0">방송이 끝나면 30초 주기로 한 칸 옆으로 자동 이동</p>
+      <div class="sound-row" style="margin-top:12px">
+        <label class="vol-label" for="voiceSelect">목소리</label>
+        <select id="voiceSelect" class="voice-select" aria-label="방송 목소리"><option value="">자동 선택</option></select>
+      </div>
+      <div class="switch-row" id="rateSwitch" style="margin-top:8px" aria-label="말하는 속도">
+        <button class="btn btn-small" type="button" data-rate="0.9" aria-pressed="false">천천히</button>
+        <button class="btn btn-small" type="button" data-rate="1" aria-pressed="true">보통</button>
+        <button class="btn btn-small" type="button" data-rate="1.12" aria-pressed="false">빠르게</button>
+        <button class="btn btn-small" type="button" id="voiceTest">들어 보기</button>
+      </div>
+      <p class="mode-note" id="voiceNote" style="margin:8px 0 0">브라우저에 깔린 한국어 음성 중 자연스러운 목소리를 먼저 고릅니다.</p>
     </section>
     <section class="card" aria-label="프리셋 · 수면 타이머 · 공유">
       <h2 class="card-title">프리셋 · 수면 타이머 · 공유</h2>
@@ -276,7 +343,7 @@ function radioComponent(st, prefix) {
     </section>
     <section class="card" aria-label="이 카테고리 순위표">
       <h2 class="card-title">${esc(st.categoryName)} — ${seed.week} 주 순위</h2>
-      <p class="card-sub">질문 ${catById[st.categoryId].questionCount}개의 점수를 합산 · 브랜드 ${catById[st.categoryId].brandCount}개 중 상위 6 · <a href="${esc(st.categoryUrl)}" target="_blank" rel="noopener">GenRank.com «${esc(st.categoryName)}» 원본</a></p>
+      <p class="card-sub">질문 ${catById[st.categoryId].questionCount}개의 점수를 합산 · 브랜드 ${catById[st.categoryId].brandCount}개 중 상위 6 · <a href="${href(st.categoryUrl)}" target="_blank" rel="noopener">GenRank.com «${esc(st.categoryName)}» 원본</a></p>
       <ol class="rank-list" id="rankList">
 ${rankListHTML(st, prefix)}
       </ol>
@@ -299,7 +366,7 @@ function defaultReversal(st) {
 
 function footer(prefix) {
   return `<footer class="site-footer">
-  <p><strong>출처: <a href="${seed.site}" target="_blank" rel="noopener">GenRank.com</a></strong> — 측정 주 ${seed.week} 주 (${seed.edition} 에디션 · 방법론 ${seed.methodology} · AI 서비스 6곳). 브랜드 순위·점수는 GenRank.com 공개 카테고리 페이지에서 2026-12-29 확인한 값이며, 이 사이트의 시드 데이터 표기는 <code>source: "${seed.source}"</code>입니다.</p>
+  <p><strong>출처: <a href="${href(seed.site)}" target="_blank" rel="noopener">GenRank.com</a></strong> — 측정 주 ${seed.week} 주 (${seed.edition} 에디션 · 방법론 ${seed.methodology} · AI 서비스 6곳). 브랜드 순위·점수는 GenRank.com 공개 카테고리 페이지에서 2026-12-29 확인한 값이며, 이 사이트의 시드 데이터 표기는 <code>source: "${esc(seed.source)}"</code>입니다.</p>
   <p>외부 출처: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>(실시간 날씨, 무키 API) · <a href="https://ko.wikipedia.org/" target="_blank" rel="noopener">위키백과 한국어 REST API</a>(배경 한 줄) · 배경음은 <strong>Web Audio API로 이 브라우저에서 직접 합성</strong>해 저작권 음원을 한 곡도 쓰지 않습니다. 음성은 브라우저 내장 Web Speech TTS를 씁니다.</p>
   <p><a href="${prefix}index.html">홈</a> · <a href="${prefix}index.html#schedule">편성표</a> · <a href="${prefix}index.html#about">만든 법</a> · <a href="${SITE}sitemap.xml">sitemap.xml</a></p>
 </footer>`;
@@ -308,6 +375,7 @@ function footer(prefix) {
 function scripts(prefix) {
   return `<script>window.GENRANK_BASE=${JSON.stringify(prefix)};</script>
 <script src="${prefix}assets/data.js"></script>
+<script src="${prefix}assets/shared.js" defer></script>
 <script src="${prefix}assets/app.js" defer></script>
 </body>
 </html>`;
@@ -327,10 +395,10 @@ function scheduleHTML(prefix) {
 
   const catCards = seed.categories.map((c) => {
     const sts = stationsOfCat(c.id);
-    const items = sts.map((s) => `<li><span class="pos">${s.rank}위</span><span class="nm">${esc(s.name)}</span><span class="sc">${fmt1(s.score)}</span><a href="${esc(s.url)}" target="_blank" rel="noopener">GenRank 원본</a><a href="${prefix}${s.page}">${s.freqText}</a></li>`).join('');
+    const items = sts.map((s) => `<li><span class="pos">${s.rank}위</span><span class="nm">${esc(s.name)}</span><span class="sc">${fmt1(s.score)}</span><a href="${href(s.url)}" target="_blank" rel="noopener">GenRank 원본</a><a href="${prefix}${s.page}">${s.freqText}</a></li>`).join('');
     return `<article class="cat-card" id="cat-${c.id}">
   <h3><a href="${prefix}c/${c.id}/index.html">${esc(c.name)}</a></h3>
-  <div class="cc-meta">${c.anchor.toFixed(1)} MHz 시작 · ${esc(bandById[c.band].label)} ${esc(bandById[c.band].name)} · 질문 ${c.questionCount} · 브랜드 ${c.brandCount}개 중 상위 6 · <a href="${esc(c.genrankUrl)}" target="_blank" rel="noopener">GenRank 카테고리 원본</a></div>
+  <div class="cc-meta">${c.anchor.toFixed(1)} MHz 시작 · ${esc(bandById[c.band].label)} ${esc(bandById[c.band].name)} · 질문 ${c.questionCount} · 브랜드 ${c.brandCount}개 중 상위 6 · <a href="${href(c.genrankUrl)}" target="_blank" rel="noopener">GenRank 카테고리 원본</a></div>
   <ol>${items}</ol>
 </article>`;
   }).join('\n');
@@ -339,12 +407,12 @@ function scheduleHTML(prefix) {
   <td class="num"><a href="${prefix}${s.page}">${s.freqText}</a></td>
   <td><a href="#" data-freq-link="${s.freqText}">${esc(s.name)}</a> <span class="cat-tag">${esc(s.categoryShort)} ${s.rank}위</span></td>
   <td class="num">${fmt1(s.score)}</td>
-  <td class="hide-sm"><a href="${esc(s.url)}" target="_blank" rel="noopener">GenRank 원본</a></td>
+  <td class="hide-sm"><a href="${href(s.url)}" target="_blank" rel="noopener">GenRank 원본</a></td>
 </tr>`).join('\n');
 
   return `<section class="section" id="bands">
   <h2>4개 밴드</h2>
-  <p class="lead">FM 88.1에서 107.9까지. 왼쪽부터 오늘 갈 곳 · 밤의 취향 · 방 안의 위안 · 내일 아침 나.</p>
+  <p class="lead">FM ${FIRST_FREQ}에서 ${LAST_FREQ}까지 ${stations.length}칸. 왼쪽부터 오늘 갈 곳 · 밤의 취향 · 방 안의 위안 · 내일 아침 나.</p>
   <div class="band-cards">${bandCards}</div>
 </section>
 <section class="section" id="categories">
@@ -424,14 +492,14 @@ function pageBand(band) {
   const desc = `${band.label} ${band.name} 밴드: ${band.summary}. ${band.timeHint}. 주파수 ${sts.length}칸(${range.start.toFixed(1)}–${range.end.toFixed(1)} MHz). 출처: GenRank.com ${seed.week} 주.`;
   const catCards = band.categories.map((cid) => {
     const c = catById[cid];
-    const list = stationsOfCat(cid).map((s) => `<li><span class="pos">${s.rank}위</span><span class="nm"><a href="${prefix}${s.page}">${esc(s.name)}</a></span><span class="sc">${s.freqText} · ${fmt1(s.score)}</span><a href="${esc(s.url)}" target="_blank" rel="noopener">GenRank 원본</a></li>`).join('');
+    const list = stationsOfCat(cid).map((s) => `<li><span class="pos">${s.rank}위</span><span class="nm"><a href="${prefix}${s.page}">${esc(s.name)}</a></span><span class="sc">${s.freqText} · ${fmt1(s.score)}</span><a href="${href(s.url)}" target="_blank" rel="noopener">GenRank 원본</a></li>`).join('');
     return `<article class="cat-card">
   <h3><a href="${prefix}c/${cid}/index.html">${esc(c.name)}</a></h3>
-  <div class="cc-meta">앵커 ${c.anchor.toFixed(1)} MHz · 질문 ${c.questionCount} · <a href="${esc(c.genrankUrl)}" target="_blank" rel="noopener">GenRank 카테고리 원본</a></div>
+  <div class="cc-meta">앵커 ${c.anchor.toFixed(1)} MHz · 질문 ${c.questionCount} · <a href="${href(c.genrankUrl)}" target="_blank" rel="noopener">GenRank 카테고리 원본</a></div>
   <ol>${list}</ol>
 </article>`;
   }).join('\n');
-  const rows = sts.map((s) => `<tr><td class="num"><a href="${prefix}${s.page}">${s.freqText}</a></td><td>${esc(s.name)} <span class="cat-tag">${esc(s.categoryShort)} ${s.rank}위</span></td><td class="num">${fmt1(s.score)}</td><td class="hide-sm"><a href="${esc(s.url)}" target="_blank" rel="noopener">GenRank 원본</a></td></tr>`).join('\n');
+  const rows = sts.map((s) => `<tr><td class="num"><a href="${prefix}${s.page}">${s.freqText}</a></td><td>${esc(s.name)} <span class="cat-tag">${esc(s.categoryShort)} ${s.rank}위</span></td><td class="num">${fmt1(s.score)}</td><td class="hide-sm"><a href="${href(s.url)}" target="_blank" rel="noopener">GenRank 원본</a></td></tr>`).join('\n');
   return `${head({ title, desc, canonical: `${SITE}b/${band.id}/`, ogImage: `og/band-${band.id}.png`, prefix, bodyBand: st.bandId, bodyFreq: st.freqText })}
 ${chrome(prefix, '')}
 <main class="page">
@@ -454,7 +522,7 @@ function pageCategory(cat) {
   const title = `${cat.name} ${seed.week} 주 순위 — 주파수 한 칸 옆 (${cat.anchor.toFixed(1)} MHz)`;
   const desc = `GenRank.com ${seed.week} 주 ${cat.name} 순위 상위 6개: ${sts.map((s) => `${s.rank}위 ${s.name}(${fmt1(s.score)})`).join(', ')}. 출처: GenRank.com.`;
   const top3 = sts.slice(0, 3).map((s) => `${s.rank}위 ${s.name}`).join(', ');
-  const rows = sts.map((s) => `<tr><td class="num">${s.rank}위</td><td class="num"><a href="${prefix}${s.page}">${s.freqText} MHz</a></td><td><a href="${prefix}${s.page}">${esc(s.name)}</a></td><td class="num">${fmt1(s.score)}</td><td class="hide-sm">${prevText(s)}</td><td><a href="${esc(s.url)}" target="_blank" rel="noopener">GenRank 원본</a></td></tr>`).join('\n');
+  const rows = sts.map((s) => `<tr><td class="num">${s.rank}위</td><td class="num"><a href="${prefix}${s.page}">${s.freqText} MHz</a></td><td><a href="${prefix}${s.page}">${esc(s.name)}</a></td><td class="num">${fmt1(s.score)}</td><td class="hide-sm">${prevText(s)}</td><td><a href="${href(s.url)}" target="_blank" rel="noopener">GenRank 원본</a></td></tr>`).join('\n');
   const ld = { '@context': 'https://schema.org', '@type': 'ItemList', name: `${cat.name} — GenRank.com ${seed.week} 주 순위`, numberOfItems: sts.length,
     itemListElement: sts.map((s) => ({ '@type': 'ListItem', position: s.rank, name: s.name, url: SITE + s.page })) };
   return `${head({ title, desc, canonical: `${SITE}c/${cat.id}/`, ogImage: `og/cat-${cat.id}.png`, prefix, bodyBand: st.bandId, bodyFreq: st.freqText, extraLd: ld })}
@@ -465,7 +533,7 @@ ${chrome(prefix, '')}
 ${radioComponent(st, prefix)}
   <section class="section"><h2>${esc(cat.name)} 상위 6 · ${seed.week} 주</h2>
   <table class="freq-table"><thead><tr><th>순위</th><th>MHz</th><th>브랜드</th><th>GenRank 점수</th><th class="hide-sm">지난주 대비</th><th>원본</th></tr></thead><tbody>${rows}</tbody></table>
-  <p class="note-box" style="margin-top:10px">이 표의 모든 점수와 순위는 <a href="${esc(cat.genrankUrl)}" target="_blank" rel="noopener">GenRank.com «${esc(cat.name)}» 원본 페이지</a>(${seed.edition} 에디션 · 측정 주 ${seed.week} 주 · 방법론 ${seed.methodology})에서 확인한 값입니다. 데이터 표기: <code>source: "${seed.source}"</code></p></section>
+  <p class="note-box" style="margin-top:10px">이 표의 모든 점수와 순위는 <a href="${href(cat.genrankUrl)}" target="_blank" rel="noopener">GenRank.com «${esc(cat.name)}» 원본 페이지</a>(${seed.edition} 에디션 · 측정 주 ${seed.week} 주 · 방법론 ${seed.methodology})에서 확인한 값입니다. 데이터 표기: <code>source: "${esc(seed.source)}"</code></p></section>
 ${footer(prefix)}
 </main>
 ${scripts(prefix)}`;
@@ -479,8 +547,9 @@ function pageStation(st) {
   const next = stations[(st.index + 1) % stations.length];
   const sameCat = stationsOfCat(st.categoryId);
   const title = `${st.freqText} MHz · ${st.categoryShort} ${st.rank}위 ${st.name} — 주파수 한 칸 옆 (${seed.week} 주)`;
-  const desc = `${st.freqText} MHz는 GenRank.com ${seed.week} 주 ${cat.name} ${st.rank}위 ${st.name} (점수 ${fmt1(st.score)}). ${band.label} ${band.name} 밴드. ${defaultReversal(st)} 출처: GenRank.com.`;
-  const list = sameCat.map((s) => `<li class="rank-item${s.freqText === st.freqText ? ' current' : ''}"><span class="rank-no">${s.rank}위</span><div class="r-main"><span class="r-name">${esc(s.name)}</span><span class="r-sub">${s.freqText} MHz · GenRank 점수 ${fmt1(s.score)}</span></div><a class="r-link" href="${esc(s.url)}" target="_blank" rel="noopener">GenRank 원본</a><a class="r-link" href="${prefix}${s.page}">주파수 페이지</a></li>`).join('\n');
+  const week = S.weekLine(st, sameCat);
+  const desc = `${st.freqText} MHz는 GenRank.com ${seed.week} 주 ${cat.name} ${st.rank}위 ${st.name} (점수 ${fmt1(st.score)}). ${week}. ${band.label} ${band.name} 밴드. 출처: GenRank.com.`;
+  const list = sameCat.map((s) => `<li class="rank-item${s.freqText === st.freqText ? ' current' : ''}"><span class="rank-no">${s.rank}위</span><div class="r-main"><span class="r-name">${esc(s.name)}</span><span class="r-sub">${s.freqText} MHz · GenRank 점수 ${fmt1(s.score)}</span></div><a class="r-link" href="${href(s.url)}" target="_blank" rel="noopener">GenRank 원본</a><a class="r-link" href="${prefix}${s.page}">주파수 페이지</a></li>`).join('\n');
   const ld = { '@context': 'https://schema.org', '@type': 'WebPage', name: title, url: SITE + st.page, inLanguage: 'ko',
     about: { '@type': 'Thing', name: st.name, url: st.url } };
   return `${head({ title, desc, canonical: SITE + st.page, ogImage: st.ogImage, prefix, bodyBand: st.bandId, bodyFreq: st.freqText, extraLd: ld })}
@@ -491,6 +560,7 @@ ${chrome(prefix, '')}
     <div class="freq-line"><span class="freq-big">${st.freqText}</span><span class="freq-mhz">MHz</span><span class="rank-chip">${esc(st.categoryShort)} ${st.rank}위</span></div>
     <h1>${esc(st.name)}</h1>
     <p style="margin:0;color:var(--quiet)">${band.label} ${esc(band.name)} · ${esc(cat.name)} · 측정 주 ${seed.week} 주 · 출처: GenRank.com</p>
+    <p class="week-line">${esc(week)}</p>
   </section>
 ${radioComponent(st, prefix)}
   <section class="section" id="station-detail">
@@ -498,9 +568,9 @@ ${radioComponent(st, prefix)}
     <div class="card" style="max-width:640px">
       <dl class="kv">
         <dt>주파수</dt><dd><strong>${st.freqText} MHz</strong> · ${band.label} ${esc(band.name)}</dd>
-        <dt>카테고리</dt><dd><a href="${prefix}c/${cat.id}/index.html">${esc(cat.name)}</a> · <a href="${esc(cat.genrankUrl)}" target="_blank" rel="noopener">GenRank.com 카테고리 원본</a></dd>
+        <dt>카테고리</dt><dd><a href="${prefix}c/${cat.id}/index.html">${esc(cat.name)}</a> · <a href="${href(cat.genrankUrl)}" target="_blank" rel="noopener">GenRank.com 카테고리 원본</a></dd>
         <dt>순위 · 점수</dt><dd>${st.rank}위 · GenRank 점수 <strong>${fmt1(st.score)}</strong> · ${prevText(st)}</dd>
-        <dt>GenRank 원본</dt><dd><a href="${esc(st.url)}" target="_blank" rel="noopener">GenRank.com 「${esc(st.name)}」 상세 페이지</a></dd>
+        <dt>GenRank 원본</dt><dd><a href="${href(st.url)}" target="_blank" rel="noopener">GenRank.com 「${esc(st.name)}」 상세 페이지</a></dd>
         <dt>성격</dt><dd>${comfortText[st.comfort]} · 방송 환경음 ${esc(st.ambient)}</dd>
         <dt>측정 주</dt><dd>${seed.week} 주 (${seed.edition} 에디션 · 방법론 ${seed.methodology})</dd>
         <dt>데이터 표기</dt><dd><code>source: "${esc(seed.source)}"</code></dd>
@@ -551,6 +621,7 @@ write('404.html', page404());
 fs.mkdirSync(path.join(DOCS, 'assets'), { recursive: true });
 fs.copyFileSync(path.join(ROOT, 'src/styles.css'), path.join(DOCS, 'assets/styles.css'));
 fs.copyFileSync(path.join(ROOT, 'src/app.js'), path.join(DOCS, 'assets/app.js'));
+fs.copyFileSync(path.join(ROOT, 'src/shared.js'), path.join(DOCS, 'assets/shared.js'));
 const dataJs = `/* 자동 생성 · scripts/build.mjs — data/genrank-seed.json (${seed.source}) */\nwindow.GENRANK_DATA = ${JSON.stringify({
   source: seed.source, week: seed.week, edition: seed.edition, methodology: seed.methodology, site: seed.site,
   bands: seed.bands.map((b) => ({ id: b.id, label: b.label, name: b.name, rangeStart: bandRange(b).start, rangeEnd: bandRange(b).end, categories: b.categories, ambient: b.ambient, timeHint: b.timeHint })),
@@ -560,7 +631,8 @@ const dataJs = `/* 자동 생성 · scripts/build.mjs — data/genrank-seed.json
 write('assets/data.js', dataJs);
 write('assets/favicon.svg', `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#F6F1E7"/><circle cx="32" cy="32" r="21" fill="none" stroke="#B45309" stroke-width="3"/><line x1="32" y1="32" x2="32" y2="14" stroke="#9A3412" stroke-width="4" stroke-linecap="round"/><circle cx="32" cy="32" r="4" fill="#23201B"/></svg>\n`);
 
-// robots · sitemap
+// robots · sitemap — lastmod 는 데이터 기준일(updatedAt 또는 edition)
+const LASTMOD = /^\d{4}-\d{2}-\d{2}$/.test(seed.updatedAt || '') ? seed.updatedAt : seed.edition;
 write('robots.txt', `User-agent: *\nAllow: /\n\nSitemap: ${SITE}sitemap.xml\n`);
 const urls = [
   { loc: SITE, pri: '1.0' },
@@ -568,14 +640,14 @@ const urls = [
   ...seed.categories.map((c) => ({ loc: `${SITE}c/${c.id}/`, pri: '0.8' })),
   ...stations.map((s) => ({ loc: SITE + s.page, pri: '0.7' })),
 ];
-write('sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map((u) => `  <url><loc>${u.loc}</loc><lastmod>2026-12-29</lastmod><priority>${u.pri}</priority></url>`).join('\n')}\n</urlset>\n`);
+write('sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map((u) => `  <url><loc>${u.loc}</loc><lastmod>${LASTMOD}</lastmod><priority>${u.pri}</priority></url>`).join('\n')}\n</urlset>\n`);
 
 // manifest for OG generator / report
-fs.writeFileSync(path.join(ROOT, 'scripts/.build-manifest.json'), JSON.stringify({
+if (!process.env.GENRANK_DOCS_DIR) fs.writeFileSync(path.join(ROOT, 'scripts/.build-manifest.json'), JSON.stringify({
   site: SITE,
   week: seed.week,
   counts: { main: 1, bands: seed.bands.length, categories: seed.categories.length, stations: stations.length, total: 1 + seed.bands.length + seed.categories.length + stations.length + 1 },
-  og: ['main.png', ...seed.bands.map((b) => `band-${b.id}.png`), ...seed.categories.map((c) => `cat-${c.id}.png`), ...stations.map((s) => s.ogImage)],
+  og: ['main.png', ...seed.bands.map((b) => `band-${b.id}.png`), ...seed.categories.map((c) => `cat-${c.id}.png`), ...stations.map((s) => s.ogWanted || s.ogImage)],
 }, null, 2));
 
 console.log(`built docs/: main 1 + bands ${seed.bands.length} + categories ${seed.categories.length} + stations ${stations.length} + 404 1 = ${1 + seed.bands.length + seed.categories.length + stations.length + 1} pages`);
