@@ -3,34 +3,52 @@ name: Deploy 주파수 한 칸 옆 to GitHub Pages
 on:
   push:
     branches: [main]
+  pull_request:
   workflow_dispatch:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
-
-concurrency:
-  group: pages
-  cancel-in-progress: false
 
 jobs:
-  deploy:
+  test:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
-      - name: Rebuild static site from seed data (sanity check)
-        run: node scripts/build.mjs
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Unit · build · app smoke tests (의존성 0)
+        run: node --test tests/*.test.mjs
+      - name: docs/ 가 지금 소스로 빌드한 결과와 같은지 (빌드를 빼먹고 올리면 실패)
+        run: |
+          node scripts/build.mjs
+          git diff --exit-code --stat -- docs
       - name: Make sure screenshots and og images are present in docs
         run: |
           test -f docs/index.html
           test -f docs/desktop-v01.png
           test -f docs/mobile-v01.png
           test -f docs/og/main.png
-          touch docs/.nojekyll
+
+  deploy:
+    needs: test
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rebuild static site from data
+        run: node scripts/build.mjs
+      - run: touch docs/.nojekyll
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

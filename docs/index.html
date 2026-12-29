@@ -28,7 +28,7 @@
 </head>
 <body data-band="fm-88-92" data-freq="88.1">
 <header class="topbar">
-  <div class="brand"><a class="brand-title" href="index.html">주파수 한 칸 옆</a><span class="brand-sub">AI 1위 대신, 다이얼 한 칸 옆 — FM 88.1에서 107.9까지</span></div>
+  <div class="brand"><a class="brand-title" href="index.html">주파수 한 칸 옆</a><span class="brand-sub">AI 1위 대신, 다이얼 한 칸 옆 — FM 88.1에서 105.3까지 60개 주파수</span></div>
   <nav class="topnav" aria-label="사이트 메뉴"><a href="index.html" aria-current="page">홈</a><a href="index.html#schedule">편성표</a><a href="index.html#bands">밴드 4개</a><a href="index.html#categories">카테고리 10개</a><a href="index.html#about">만든 법</a></nav>
 </header>
 <div class="sourcebar">
@@ -61,6 +61,7 @@
           <div class="freq-line"><span class="freq-big" id="freqBig">88.1</span><span class="freq-mhz">MHz</span><span class="rank-chip" id="stationRank">카페 1위</span></div>
           <div class="station-name" id="stationName">컴포즈커피</div>
           <div class="station-meta" id="stationMeta">FM 88–92 오늘 갈 곳 · 카페 및 베이커리 · <a href="https://www.genrank.com/ko-kr/e/%EC%BB%B4%ED%8F%AC%EC%A6%88%EC%BB%A4%ED%94%BC" target="_blank" rel="noopener">GenRank 「컴포즈커피」 상세 페이지</a> · <a href="https://www.genrank.com/ko-kr/c/places-cafes" target="_blank" rel="noopener">카페 및 베이커리 전체 순위</a></div>
+          <div class="station-week" id="stationWeek">이번 주 한 줄 — 카페 1위 · 2위 투썸보다 26.4점 앞섬 · 지난주와 같은 자리</div>
           <div class="station-score" id="stationScore">GenRank 점수 <strong>196.2</strong> · 측정 주 2026-53 · 지난주와 같은 순위 · <a href="s/fm-88-92/88-1-compose-coffee/">이 주파수 전용 페이지</a></div>
         </div>
       </div>
@@ -72,10 +73,10 @@
         <button class="btn btn-key" id="soundToggle" type="button" aria-pressed="false">소리 켜기</button>
       </div>
       <div class="broadcast" aria-live="polite" style="margin-top:12px">
-        <div class="broadcast-head"><span class="bc-live"><span class="dot"></span>ON AIR · 15초 방송</span><span class="bc-time" id="bcTime">0 / 15초</span></div>
+        <div class="broadcast-head"><span class="bc-live"><span class="dot"></span>ON AIR · 짧은 방송</span><span class="bc-time" id="bcTime">대기 중</span></div>
         <div class="bc-caption" id="bcCaption">치직— 88.1 MHz · FM 88–92 오늘 갈 곳 · 카페</div>
         <div class="bc-progress"><i id="bcBar"></i></div>
-        <div class="bc-note" id="ttsNote">「소리 켜기」를 누르면 정전기·환경음·15초 방송 멘트가 들립니다. (브라우저 자동재생 정책 때문에 버튼을 눌러야 소리가 켜져요.)</div>
+        <div class="bc-note" id="ttsNote">「소리 켜기」를 누르면 정전기·환경음·짧은 방송 멘트가 들립니다. (브라우저 자동재생 정책 때문에 버튼을 눌러야 소리가 켜져요.)</div>
       </div>
     </section>
   </div>
@@ -96,7 +97,18 @@
         <button class="btn btn-small" type="button" data-mode="auto30" aria-pressed="true">30초마다 다음 주파수</button>
         <button class="btn btn-small" type="button" data-mode="continuous" aria-pressed="false">계속 듣기</button>
       </div>
-      <p class="mode-note" id="modeNote" style="margin:8px 0 0">15초 방송 후 15초 쉬고 30초마다 한 칸 옆으로 자동 이동</p>
+      <p class="mode-note" id="modeNote" style="margin:8px 0 0">방송이 끝나면 30초 주기로 한 칸 옆으로 자동 이동</p>
+      <div class="sound-row" style="margin-top:12px">
+        <label class="vol-label" for="voiceSelect">목소리</label>
+        <select id="voiceSelect" class="voice-select" aria-label="방송 목소리"><option value="">자동 선택</option></select>
+      </div>
+      <div class="switch-row" id="rateSwitch" style="margin-top:8px" aria-label="말하는 속도">
+        <button class="btn btn-small" type="button" data-rate="0.9" aria-pressed="false">천천히</button>
+        <button class="btn btn-small" type="button" data-rate="1" aria-pressed="true">보통</button>
+        <button class="btn btn-small" type="button" data-rate="1.12" aria-pressed="false">빠르게</button>
+        <button class="btn btn-small" type="button" id="voiceTest">들어 보기</button>
+      </div>
+      <p class="mode-note" id="voiceNote" style="margin:8px 0 0">브라우저에 깔린 한국어 음성 중 자연스러운 목소리를 먼저 고릅니다.</p>
     </section>
     <section class="card" aria-label="프리셋 · 수면 타이머 · 공유">
       <h2 class="card-title">프리셋 · 수면 타이머 · 공유</h2>
@@ -168,7 +180,7 @@
 </div>
 <section class="section" id="bands">
   <h2>4개 밴드</h2>
-  <p class="lead">FM 88.1에서 107.9까지. 왼쪽부터 오늘 갈 곳 · 밤의 취향 · 방 안의 위안 · 내일 아침 나.</p>
+  <p class="lead">FM 88.1에서 105.3까지 60칸. 왼쪽부터 오늘 갈 곳 · 밤의 취향 · 방 안의 위안 · 내일 아침 나.</p>
   <div class="band-cards"><a class="band-card" href="b/fm-88-92/index.html">
   <span class="bc-label">FM 88–92</span>
   <span class="bc-name">오늘 갈 곳</span>
@@ -648,6 +660,7 @@
 </main>
 <script>window.GENRANK_BASE="";</script>
 <script src="assets/data.js"></script>
+<script src="assets/shared.js" defer></script>
 <script src="assets/app.js" defer></script>
 </body>
 </html>

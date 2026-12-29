@@ -8,7 +8,9 @@
   'use strict';
 
   var DATA = window.GENRANK_DATA;
-  if (!DATA || !DATA.stations) return;
+  var S = window.GRShared;
+  if (!DATA || !DATA.stations || !S) return;
+  var esc = S.esc, safeUrl = S.safeUrl, josa = S.josa;
 
   var BASE = window.GENRANK_BASE || '';
   var stations = DATA.stations;
@@ -34,17 +36,27 @@
     broadcastDur: 15000,
     timers: [],
     rafId: 0,
-    wikiSeq: 0
+    wikiSeq: 0,
+    bcToken: 0,
+    voiceName: '',
+    rate: 1
   };
 
   /* ────────────────────────── 유틸 ────────────────────────── */
   function fmt1(n) { return (Math.round(n * 10) / 10).toFixed(1); }
   function clearTimers() {
+    state.bcToken += 1;   // 진행 중인 방송·발화 콜백을 무효로
     state.timers.forEach(function (t) { clearTimeout(t); });
     state.timers = [];
     if (state.rafId) { cancelAnimationFrame(state.rafId); state.rafId = 0; }
   }
   function later(fn, ms) { state.timers.push(setTimeout(fn, ms)); }
+  // 환경음 시작은 방송 타이머와 따로 둔다(방송을 새로 시작할 때 clearTimers 가 환경음 시작까지 지우지 않게).
+  var ambientTimer = 0;
+  function ambientSoon(kind, fadeOut, fadeIn, ms) {
+    clearTimeout(ambientTimer);
+    ambientTimer = setTimeout(function () { if (state.soundOn) engine.startAmbient(kind, fadeOut, fadeIn); }, ms);
+  }
   function stationUrl(s) { return BASE + s.page; }
   function shareUrl(s) {
     return location.origin + location.pathname + '?band=' + encodeURIComponent(s.bandId) + '&fm=' + encodeURIComponent(s.freqText);
@@ -66,6 +78,10 @@
     this.master = this.ctx.createGain();
     this.master.gain.value = this.volume * 0.9;
     this.master.connect(this.ctx.destination);
+    // 환경음 전용 버스: 말할 때 살짝 줄인다(덕킹)
+    this.duckNode = this.ctx.createGain();
+    this.duckNode.gain.value = 1;
+    this.duckNode.connect(this.master);
     var sr = this.ctx.sampleRate;
     var len = Math.floor(sr * 2);
     var buf = this.ctx.createBuffer(1, len, sr);
@@ -142,7 +158,7 @@
     var amb = { gain: ctx.createGain(), nodes: [], intervals: [] };
     amb.gain.gain.setValueAtTime(0.0001, t);
     amb.gain.gain.linearRampToValueAtTime(1, t + (fadeIn == null ? 0.9 : fadeIn));
-    amb.gain.connect(this.master);
+    amb.gain.connect(this.duckNode || this.master);
     var self = this;
 
     function noiseLayer(type, freq, q, level, lfoRate, lfoDepth) {
@@ -244,6 +260,15 @@
         noiseLayer('lowpass', 500, 0.5, 0.1, 0.1, 0.04);
     }
     this.ambient = amb;
+  };
+  Engine.prototype.duck = function (on) {
+    if (!this.ctx || !this.duckNode) return;
+    var g = this.duckNode.gain, t = this.ctx.currentTime;
+    try {
+      g.cancelScheduledValues(t);
+      g.setValueAtTime(Math.max(0.0001, g.value), t);
+      g.linearRampToValueAtTime(on ? 0.38 : 1, t + (on ? 0.25 : 0.6));
+    } catch (e) {}
   };
   Engine.prototype.fadeOutAll = function (sec) {
     if (!this.ctx || !this.master) return;
@@ -362,10 +387,10 @@
         if (indoor && indoor.freqText !== st.freqText) {
           var hop = indoor.categoryId === st.categoryId ? '' : '한 칸 옆 ';
           return '지금 ' + ws + '. AI 1위 ' + st.categoryShort + ' ' + st.name + '보다 ' + hop +
-            indoor.freqText + ' ' + indoor.categoryShort + ' 1위 ' + indoor.name + '이 지금 날씨에 맞아요.';
+            indoor.freqText + ' ' + indoor.categoryShort + ' 1위 ' + josa(indoor.name, '이', '가') + ' 지금 날씨에 맞아요.';
         }
         if (st.comfort === 'outdoor') {
-          return '지금 ' + ws + '. ' + st.name + '은 야외 — 비·추위를 피하려면 다이얼을 한 칸 옆으로 돌려 보세요.';
+          return '지금 ' + ws + '. ' + josa(st.name, '은', '는') + ' 야외 — 비·추위를 피하려면 다이얼을 한 칸 옆으로 돌려 보세요.';
         }
         return '지금 ' + ws + '. 오늘은 ' + st.name + ' 같은 실내 주파수가 맞는 날이에요.';
       }
@@ -377,53 +402,142 @@
     if (bad && st.comfort === 'outdoor') {
       var ind = findIndoorAnchor(st);
       if (ind) {
-        return '지금 ' + ws + '. ' + st.categoryShort + ' ' + st.rank + '위 ' + st.name + '은 야외라 지금은 ' +
+        return '지금 ' + ws + '. ' + st.categoryShort + ' ' + st.rank + '위 ' + josa(st.name, '은', '는') + ' 야외라 지금은 ' +
           ind.freqText + ' ' + ind.categoryShort + ' 1위 ' + ind.name + ' 쪽이 나아요.';
       }
     }
     return '지금 ' + ws + '. ' + st.categoryShort + ' ' + st.rank + '위 ' + st.name + '. AI 1위는 ' +
       anchor.freqText + ' ' + anchor.name + ' — 날씨가 바뀌면 그쪽으로 돌아가세요.';
   }
-  function speechLine(st) {
+  var RANK1_LEAD = ['AI 여섯 곳이 가장 많이 말한', 'AI 여섯 곳이 입을 모은', '이번 주 AI 답변에 가장 자주 나온'];
+  function sameCatOf(st) { return stations.filter(function (s) { return s.categoryId === st.categoryId; }); }
+  function introLine(st) {
+    var h = S.kstParts(new Date()).h;
+    return {
+      cap: '치직— ' + st.freqText + ' MHz · ' + st.bandLabel + ' ' + st.bandName + ' · ' + st.categoryShort,
+      say: S.hourText(h) + ', ' + st.bandName + ' 밴드. ' + st.freqText + ' MHz입니다.'
+    };
+  }
+  function mainLine(st) {
+    var f = S.stationFacts(st, sameCatOf(st));
+    var say;
     if (st.rank === 1) {
-      return st.freqText + ', AI 여섯 곳이 가장 많이 말한 ' + st.categoryShort + ' 1위는 ' + st.name + '. GenRank 점수 ' + fmt1(st.score) + '.';
+      say = RANK1_LEAD[idxByFreq[st.freqText] % RANK1_LEAD.length] + ' ' + st.categoryShort + ' 1위, ' + st.name + '.';
+      if (f.below) say += ' 2위 ' + f.below.name + '보다 ' + fmt1(f.gapBelow) + '점 앞서요.';
+    } else {
+      say = st.categoryShort + ' ' + st.rank + '위, ' + st.name + '.';
+      if (f.above) say += ' ' + f.above.rank + '위 ' + josa(f.above.name, '과', '와') + '는 ' + fmt1(f.gapAbove) + '점 차예요.';
     }
-    return st.freqText + ', ' + st.categoryShort + ' ' + st.rank + '위는 ' + st.name + '. GenRank 점수 ' + fmt1(st.score) + '.';
+    if (f.move.kind === 'up') say += ' 지난주보다 ' + S.steps(f.move.n) + ' 올라왔어요.';
+    else if (f.move.kind === 'down') say += ' 지난주보다 ' + S.steps(f.move.n) + ' 내려갔어요.';
+    return { cap: say + ' (GenRank 점수 ' + fmt1(st.score) + ')', say: say };
+  }
+  function outroLine(st) {
+    if (state.autoMode === 'auto30') {
+      var nx = stations[(idxByFreq[st.freqText] + 1) % stations.length];
+      var t = '다음은 한 칸 옆 ' + nx.freqText + ', ' + nx.categoryShort + ' ' + nx.rank + '위 ' + nx.name + '.';
+      return { cap: t, say: t };
+    }
+    return { cap: '계속 듣기 — 다이얼을 돌리면 다른 주파수 이야기가 이어져요.', say: '다이얼을 돌리면 다른 주파수 이야기가 이어져요.' };
   }
   function broadcastScript(st) {
     var rev = reversalText(st);
+    var intro = introLine(st);
     return [
-      { at: 0, cap: '치직— ' + st.freqText + ' MHz · ' + st.bandLabel + ' ' + st.bandName + ' · ' + st.categoryShort, say: null },
-      { at: 2000, cap: speechLine(st), say: speechLine(st) },
-      { at: 6000, cap: rev, say: rev },
-      { at: 13000, cap: '내일 아침 이 주파수로 깨워 드릴까요? 아래 「모닝 알람 .ics」 버튼으로 저장할 수 있어요.', say: null }
+      { cap: intro.cap, say: null, hold: 1400 },
+      { cap: intro.cap.replace('치직— ', ''), say: intro.say },
+      mainLine(st),
+      { cap: rev, say: rev },
+      outroLine(st)
     ];
   }
 
   /* ────────────────────────── TTS ────────────────────────── */
   var ttsSupported = ('speechSynthesis' in window) && ('SpeechSynthesisUtterance' in window);
+  var VOICE_KEY = 'genrank-radio:voice:v1';
+  var koVoices = [];
   var koVoice = null;
+  function loadVoicePrefs() {
+    try {
+      var p = JSON.parse(localStorage.getItem(VOICE_KEY) || '{}') || {};
+      if (typeof p.name === 'string') state.voiceName = p.name;
+      if (typeof p.rate === 'number' && p.rate >= 0.7 && p.rate <= 1.4) state.rate = p.rate;
+    } catch (e) {}
+  }
+  function saveVoicePrefs() {
+    try { localStorage.setItem(VOICE_KEY, JSON.stringify({ name: state.voiceName, rate: state.rate })); } catch (e) {}
+  }
   function pickVoice() {
     if (!ttsSupported) return;
     var vs = window.speechSynthesis.getVoices() || [];
-    for (var i = 0; i < vs.length; i++) { if (/^ko/i.test(vs[i].lang)) { koVoice = vs[i]; return; } }
+    koVoices = vs.filter(function (v) { return /^ko/i.test(v.lang || ''); })
+      .sort(function (a, b) { return S.rankVoice(b) - S.rankVoice(a); });
+    koVoice = null;
+    if (state.voiceName) {
+      for (var i = 0; i < koVoices.length; i++) { if (koVoices[i].name === state.voiceName) { koVoice = koVoices[i]; break; } }
+    }
+    if (!koVoice) koVoice = S.pickKoVoice(koVoices);
+    renderVoiceSelect();
+  }
+  function renderVoiceSelect() {
+    var sel = $('voiceSelect');
+    if (!sel) return;
+    var html = '<option value="">자동 선택' + (koVoice && !state.voiceName ? ' (' + esc(koVoice.name) + ')' : '') + '</option>';
+    koVoices.forEach(function (v) {
+      html += '<option value="' + esc(v.name) + '"' + (state.voiceName === v.name ? ' selected' : '') + '>' + esc(v.name) + '</option>';
+    });
+    sel.innerHTML = html;
+    sel.disabled = !ttsSupported || koVoices.length === 0;
+    var note = $('voiceNote');
+    if (note) {
+      note.textContent = !ttsSupported ? '이 브라우저는 음성 읽기를 지원하지 않아요.'
+        : koVoices.length === 0 ? '이 기기에 한국어 음성이 없어 기본 음성으로 읽어요. 운영체제 설정에서 한국어 음성을 추가하면 더 자연스러워요.'
+        : '한국어 음성 ' + koVoices.length + '개 · 자연스러운 목소리를 먼저 골라 둬요.';
+    }
+    Array.prototype.forEach.call(document.querySelectorAll('#rateSwitch [data-rate]'), function (b) {
+      b.setAttribute('aria-pressed', Math.abs(Number(b.getAttribute('data-rate')) - state.rate) < 0.01 ? 'true' : 'false');
+    });
   }
   if (ttsSupported) {
+    loadVoicePrefs();
     pickVoice();
-    window.speechSynthesis.onvoiceschanged = pickVoice;
+    if (window.speechSynthesis.addEventListener) window.speechSynthesis.addEventListener('voiceschanged', pickVoice);
+    else window.speechSynthesis.onvoiceschanged = pickVoice;
   }
   function stopSpeech() {
     if (ttsSupported) { try { window.speechSynthesis.cancel(); } catch (e) {} }
+    engine.duck(false);
   }
-  function speak(text) {
-    if (!ttsSupported || !state.soundOn) return;
-    try {
-      window.speechSynthesis.cancel();
-      var u = new SpeechSynthesisUtterance(text);
-      u.lang = 'ko-KR'; u.rate = 1.02; u.pitch = 0.95;
-      if (koVoice) u.voice = koVoice;
-      window.speechSynthesis.speak(u);
-    } catch (e) {}
+  // 문장 단위로 차례로 읽고, 다 읽으면 done(). 끝 신호가 오지 않아도 추정 시간 뒤 넘어간다.
+  function speakLine(text, done, force) {
+    var token = state.bcToken;
+    var parts = S.splitSentences(S.sayify(text));
+    var i = 0;
+    if (!ttsSupported || (!state.soundOn && !force) || !parts.length) { later(done, S.estimateMs(text, state.rate)); return; }
+    engine.duck(true);
+    function nextPart() {
+      if (token !== state.bcToken) return;
+      if (i >= parts.length) { engine.duck(false); done(); return; }
+      var part = parts[i++];
+      var finished = false;
+      function fin() { if (finished) return; finished = true; if (token === state.bcToken) later(nextPart, 220); }
+      try {
+        var u = new SpeechSynthesisUtterance(part);
+        u.lang = 'ko-KR'; u.rate = state.rate; u.pitch = 1;
+        if (koVoice) u.voice = koVoice;
+        u.onend = fin; u.onerror = fin;
+        window.speechSynthesis.speak(u);
+      } catch (e) { fin(); return; }
+      later(fin, S.estimateMs(part, state.rate) * 2 + 1500);   // onend 를 놓치는 브라우저 대비
+    }
+    nextPart();
+  }
+  function speakSample() {
+    if (!ttsSupported) return;
+    clearTimers();
+    try { window.speechSynthesis.cancel(); } catch (e) {}
+    var st = stations[state.idx];
+    speakLine(st.freqText + ' MHz, ' + st.categoryShort + ' ' + st.rank + '위 ' + st.name + '. 이 목소리로 방송할게요.', function () {}, true);
   }
   function noteTts() {
     var n = $('ttsNote');
@@ -435,7 +549,7 @@
       n.textContent = '이 브라우저는 Web Audio를 지원하지 않아 소리 없이 자막으로만 방송됩니다.';
       n.classList.remove('hidden'); n.classList.add('warn');
     } else if (!state.soundOn) {
-      n.textContent = '「소리 켜기」를 누르면 정전기·환경음·15초 방송 멘트가 들립니다. (브라우저 자동재생 정책 때문에 버튼을 눌러야 소리가 켜져요.)';
+      n.textContent = '「소리 켜기」를 누르면 정전기·환경음·짧은 방송 멘트가 들립니다. (브라우저 자동재생 정책 때문에 버튼을 눌러야 소리가 켜져요.)';
       n.classList.remove('hidden'); n.classList.remove('warn');
     } else {
       n.classList.add('hidden');
@@ -443,39 +557,58 @@
   }
 
   /* ────────────────────────── 방송 실행 ────────────────────────── */
+  function idleCaption(st) {
+    var cap = $('bcCaption');
+    if (cap) cap.textContent = '치직— ' + st.freqText + ' MHz · 방송을 들으려면 「소리 켜기」를 누르세요.';
+    var timeEl = $('bcTime'), barEl = $('bcBar');
+    if (timeEl) timeEl.textContent = '대기 중';
+    if (barEl) barEl.style.width = '0%';
+  }
   function runBroadcast(st) {
     clearTimers();
     stopSpeech();
+    var token = state.bcToken;
     var script = broadcastScript(st);
+    var est = 0;
+    script.forEach(function (step) { est += step.say ? S.estimateMs(S.sayify(step.say), state.rate) + 300 : (step.hold || 1500); });
     state.broadcastStart = Date.now();
-    state.broadcastDur = 15000;
+    state.broadcastDur = est;
     var capEl = $('bcCaption'), timeEl = $('bcTime'), barEl = $('bcBar');
     function setCap(t) { if (capEl) capEl.textContent = t; }
-    script.forEach(function (step) {
-      later(function () {
-        setCap(step.cap);
-        if (step.say) speak(step.say);
-      }, step.at);
-    });
-    // 15초 진행 막대
+    var totalSec = Math.max(1, Math.round(est / 1000));
     function tick() {
+      if (token !== state.bcToken) return;
       var el = Date.now() - state.broadcastStart;
       var pct = Math.min(100, (el / state.broadcastDur) * 100);
       if (barEl) barEl.style.width = pct.toFixed(1) + '%';
-      if (timeEl) timeEl.textContent = Math.min(15, Math.floor(el / 1000)) + ' / 15초';
-      if (el < state.broadcastDur) { state.rafId = requestAnimationFrame(tick); }
+      if (timeEl) timeEl.textContent = Math.min(totalSec, Math.floor(el / 1000)) + ' / ' + totalSec + '초';
+      state.rafId = requestAnimationFrame(tick);
     }
     if (state.rafId) cancelAnimationFrame(state.rafId);
     state.rafId = requestAnimationFrame(tick);
-    later(function () {
+    var i = 0;
+    function step() {
+      if (token !== state.bcToken) return;
+      if (i >= script.length) { finish(); return; }
+      var cur = script[i++];
+      setCap(cur.cap);
+      if (cur.say) speakLine(cur.say, function () { if (token === state.bcToken) later(step, 250); });
+      else later(step, cur.hold || 1500);
+    }
+    function finish() {
+      if (state.rafId) { cancelAnimationFrame(state.rafId); state.rafId = 0; }
+      if (barEl) barEl.style.width = '100%';
       if (timeEl) timeEl.textContent = '방송 끝 · 환경음 계속';
+      engine.duck(false);
       if (state.autoMode === 'auto30') {
-        setCap('30초가 지나면 다이얼이 저절로 한 칸 옆으로 넘어가요…');
-        later(function () { select(state.idx + 1, { wrap: true }); }, 15000);
+        var wait = Math.max(5000, 30000 - (Date.now() - state.broadcastStart));
+        setCap('내일 아침 이 주파수로 깨워 드릴까요? 「모닝 알람 .ics」로 저장할 수 있어요. 잠시 뒤 다이얼이 한 칸 옆으로 넘어가요…');
+        later(function () { select(state.idx + 1); }, wait);
       } else {
-        setCap('계속 듣기 — 환경음이 이어지고 있어요. 다이얼을 돌리면 다음 방송이 나와요.');
+        setCap('계속 듣기 — 환경음이 이어지고 있어요. 내일 아침 이 주파수로 깨우려면 「모닝 알람 .ics」를 눌러요.');
       }
-    }, 15000);
+    }
+    step();
   }
 
   /* ────────────────────────── UI 렌더 ────────────────────────── */
@@ -484,8 +617,8 @@
     if (!wrap) return;
     var html = '';
     DATA.bands.forEach(function (b) {
-      html += '<button class="band-tab" type="button" role="tab" data-band="' + b.id + '" aria-selected="' +
-        (b.id === st.bandId ? 'true' : 'false') + '">' + b.label + '<small>' + b.name + '</small></button>';
+      html += '<button class="band-tab" type="button" role="tab" data-band="' + esc(b.id) + '" aria-selected="' +
+        (b.id === st.bandId ? 'true' : 'false') + '">' + esc(b.label) + '<small>' + esc(b.name) + '</small></button>';
     });
     wrap.innerHTML = html;
   }
@@ -496,8 +629,8 @@
     var html = '';
     band.categories.forEach(function (cid) {
       var c = catById[cid];
-      html += '<button class="cat-pill" type="button" data-cat="' + c.id + '" aria-pressed="' +
-        (c.id === st.categoryId ? 'true' : 'false') + '">' + c.short +
+      html += '<button class="cat-pill" type="button" data-cat="' + esc(c.id) + '" aria-pressed="' +
+        (c.id === st.categoryId ? 'true' : 'false') + '">' + esc(c.short) +
         '<span class="pill-meta">' + c.anchor.toFixed(1) + '</span></button>';
     });
     wrap.innerHTML = html;
@@ -520,7 +653,7 @@
     });
     var sp = pos(st.freq);
     var edge = sp < 12 ? ' edge-left' : (sp > 88 ? ' edge-right' : '');
-    html += '<span class="scale-station' + edge + '" style="left:' + sp.toFixed(2) + '%">' + st.name + '</span>';
+    html += '<span class="scale-station' + edge + '" style="left:' + sp.toFixed(2) + '%">' + esc(st.name) + '</span>';
     html += '<span class="scale-mark" style="left:' + pos(st.freq).toFixed(2) + '%"></span>';
     wrap.innerHTML = html;
     wrap.dataset.min = min; wrap.dataset.max = max;
@@ -540,10 +673,10 @@
       }
       html += '<li class="rank-item' + (cur ? ' current' : '') + '">' +
         '<span class="rank-no">' + s.rank + '위</span>' +
-        '<div class="r-main"><span class="r-name">' + s.name + delta + '</span>' +
+        '<div class="r-main"><span class="r-name">' + esc(s.name) + delta + '</span>' +
         '<span class="r-sub">' + s.freqText + ' MHz · GenRank 점수 ' + fmt1(s.score) + '</span></div>' +
-        '<a class="r-link" href="' + s.url + '" target="_blank" rel="noopener">GenRank 원본</a>' +
-        '<a class="r-link" href="' + stationUrl(s) + '">주파수 페이지</a>' +
+        '<a class="r-link" href="' + esc(safeUrl(s.url)) + '" target="_blank" rel="noopener">GenRank 원본</a>' +
+        '<a class="r-link" href="' + esc(stationUrl(s)) + '">주파수 페이지</a>' +
         '</li>';
     });
     wrap.innerHTML = html;
@@ -561,22 +694,26 @@
     var nameEl = $('stationName'); if (nameEl) nameEl.textContent = st.name;
     var metaEl = $('stationMeta');
     if (metaEl) {
-      metaEl.innerHTML = st.bandLabel + ' ' + st.bandName + ' · ' + st.categoryName +
-        ' · <a href="' + st.url + '" target="_blank" rel="noopener">GenRank 「' + st.name + '」 상세 페이지</a>' +
-        ' · <a href="' + st.categoryUrl + '" target="_blank" rel="noopener">' + st.categoryName + ' 전체 순위</a>';
+      metaEl.innerHTML = esc(st.bandLabel + ' ' + st.bandName + ' · ' + st.categoryName) +
+        ' · <a href="' + esc(safeUrl(st.url)) + '" target="_blank" rel="noopener">GenRank 「' + esc(st.name) + '」 상세 페이지</a>' +
+        ' · <a href="' + esc(safeUrl(st.categoryUrl)) + '" target="_blank" rel="noopener">' + esc(st.categoryName) + ' 전체 순위</a>';
     }
     var scoreEl = $('stationScore');
     if (scoreEl) {
-      scoreEl.innerHTML = 'GenRank 점수 <strong>' + fmt1(st.score) + '</strong> · 측정 주 ' + DATA.week + ' · ' +
-        (st.prevRank != null && st.prevRank !== st.rank
-          ? '지난주 ' + st.prevRank + '위 → 이번 주 ' + st.rank + '위'
-          : '지난주와 같은 순위') +
-        ' · <a href="' + stationUrl(st) + '">이 주파수 전용 페이지</a>';
+      var prevTxt = st.prevRank == null ? '지난주 순위 미확인'
+        : st.prevRank === st.rank ? '지난주와 같은 순위'
+        : '지난주 ' + st.prevRank + '위 → 이번 주 ' + st.rank + '위';
+      scoreEl.innerHTML = 'GenRank 점수 <strong>' + fmt1(st.score) + '</strong> · 측정 주 ' + esc(DATA.week) + ' · ' +
+        esc(prevTxt) + ' · <a href="' + esc(stationUrl(st)) + '">이 주파수 전용 페이지</a>';
+    }
+    var weekEl = $('stationWeek');
+    if (weekEl) {
+      weekEl.textContent = '이번 주 한 줄 — ' + S.weekLine(st, sameCatOf(st));
     }
     var rev = $('reversalLine');
     if (rev) {
       var txt = reversalText(st);
-      rev.innerHTML = '「' + txt + '」';
+      rev.textContent = '「' + txt + '」';
     }
     // knob 회전: 88.1 → -135°, 107.9 → +135°
     var pointer = $('knobPointer');
@@ -616,7 +753,7 @@
       var label = p ? (n + ' · ' + p.fm + ' MHz') : (n + ' · 비어 있음');
       var sub = p ? (p.name || '') : (state.saveMode ? '눌러서 현재 주파수 저장' : '눌러서 저장');
       html += '<button class="preset-btn" type="button" data-preset="' + n + '" aria-pressed="' + (active ? 'true' : 'false') + '">' +
-        label + '<small>' + sub + '</small></button>';
+        esc(label) + '<small>' + esc(sub) + '</small></button>';
     });
     wrap.innerHTML = html;
   }
@@ -642,8 +779,9 @@
         if (!ex) throw new Error('empty');
         var first = ex.split(/\n+/)[0];
         if (first.length > 170) first = first.slice(0, 168).trim() + '…';
-        el.innerHTML = first + ' <a href="' + (j.content_urls && j.content_urls.desktop ? j.content_urls.desktop.page : 'https://ko.wikipedia.org/') +
-          '" target="_blank" rel="noopener">위키백과에서 더 보기</a>';
+        var wurl = safeUrl(j.content_urls && j.content_urls.desktop ? j.content_urls.desktop.page : '');
+        if (wurl === '#' || !/^https:\/\/ko\.(m\.)?wikipedia\.org\//.test(wurl)) wurl = 'https://ko.wikipedia.org/wiki/' + encodeURIComponent(st.wiki);
+        el.innerHTML = esc(first) + ' <a href="' + esc(wurl) + '" target="_blank" rel="noopener">위키백과에서 더 보기</a>';
       })
       .catch(function () {
         if (seq !== state.wikiSeq) return;
@@ -664,10 +802,11 @@
     if (state.soundOn) {
       engine.burst();
       engine.ping();
-      later(function () { engine.startAmbient(st.ambient, 0.5, 1.0); }, 180);
+      ambientSoon(st.ambient, 0.5, 1.0, 180);
     }
-    if (!opts.broadcast) return;
-    runBroadcast(st);
+    if (opts.broadcast === false) return;
+    if (state.soundOn) runBroadcast(st);
+    else { clearTimers(); idleCaption(st); }
   }
   function selectByFreq(freqText, opts) {
     if (idxByFreq[freqText] == null) return false;
@@ -757,8 +896,10 @@
     if (!pendingBroadcast) return;
     pendingBroadcast = false;
     var st = stations[state.idx];
-    if (state.soundOn) { engine.ping(); later(function () { engine.startAmbient(st.ambient, 0.4, 0.8); }, 120); }
-    runBroadcast(st);
+    if (state.soundOn) {
+      engine.ping(); ambientSoon(st.ambient, 0.4, 0.8, 120);
+      runBroadcast(st);
+    } else { clearTimers(); idleCaption(st); }
   }
 
   /* ────────────────────────── 프리셋 ────────────────────────── */
@@ -847,33 +988,8 @@
   }
 
   /* ────────────────────────── .ics 모닝 알람 ────────────────────────── */
-  function pad2(n) { return String(n).padStart(2, '0'); }
-  function icsStamp(d) {
-    return d.getFullYear() + pad2(d.getMonth() + 1) + pad2(d.getDate()) + 'T' + pad2(d.getHours()) + pad2(d.getMinutes()) + pad2(d.getSeconds());
-  }
   function buildIcs(st) {
-    var now = new Date();
-    var start = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 7, 0, 0);
-    if (start.getTime() <= now.getTime()) start.setDate(start.getDate() + 1);
-    var end = new Date(start.getTime() + 10 * 60000);
-    var utc = now.toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z');
-    var summary = '주파수 한 칸 옆 — ' + st.freqText + ' MHz ' + st.categoryShort + ' ' + st.rank + '위 ' + st.name;
-    var desc = 'AI 1위 대신 주파수 한 칸 옆.\\n출처: GenRank.com (' + DATA.week + ' 주)\\n' +
-      st.categoryName + ' ' + st.rank + '위 · GenRank 점수 ' + fmt1(st.score) + '\\n' +
-      st.url + '\\n' + location.origin + location.pathname + '?band=' + st.bandId + '&fm=' + st.freqText;
-    return [
-      'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//genrank-radio//frequency-one-notch//KO', 'CALSCALE:GREGORIAN',
-      'BEGIN:VEVENT',
-      'UID:genrank-radio-' + st.freqSlug + '@daegu-agent-crew.github.io',
-      'DTSTAMP:' + utc,
-      'DTSTART;TZID=Asia/Seoul:' + icsStamp(start),
-      'DTEND;TZID=Asia/Seoul:' + icsStamp(end),
-      'SUMMARY:' + summary,
-      'DESCRIPTION:' + desc,
-      'URL:' + location.origin + location.pathname + '?band=' + st.bandId + '&fm=' + st.freqText,
-      'BEGIN:VALARM', 'TRIGGER:-PT0M', 'ACTION:DISPLAY', 'DESCRIPTION:' + summary, 'END:VALARM',
-      'END:VEVENT', 'END:VCALENDAR'
-    ].join('\r\n');
+    return S.buildIcs({ st: st, week: DATA.week, link: shareUrl(st), now: new Date(), hour: 7 });
   }
   function downloadIcs() {
     var st = stations[state.idx];
@@ -883,7 +999,7 @@
     a.download = 'genrank-radio-' + st.freqSlug + '.ics';
     document.body.appendChild(a); a.click();
     setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 500);
-    toast('내일 아침 7시 알람 파일(.ics)을 내려받았어요.');
+    toast('한국 시간 아침 7시 알람 파일(.ics)을 내려받았어요.');
   }
   function copyShare() {
     var st = stations[state.idx];
@@ -925,7 +1041,7 @@
     updateSoundButton();
     engine.burst();
     engine.ping();
-    later(function () { engine.startAmbient(st.ambient, 0.3, 1.0); }, 150);
+    ambientSoon(st.ambient, 0.3, 1.0, 150);
     runBroadcast(st);
   }
 
@@ -976,9 +1092,30 @@
           x.setAttribute('aria-pressed', x.getAttribute('data-mode') === state.autoMode ? 'true' : 'false');
         });
         var note = $('modeNote');
-        if (note) note.textContent = state.autoMode === 'auto30' ? '15초 방송 후 15초 쉬고 30초마다 한 칸 옆으로 자동 이동' : '자동 이동 없이 환경음을 계속 재생';
+        if (note) note.textContent = state.autoMode === 'auto30' ? '방송이 끝나면 30초 주기로 한 칸 옆으로 자동 이동' : '자동 이동 없이 환경음을 계속 재생';
       });
     }
+    var vsel = $('voiceSelect');
+    if (vsel) {
+      vsel.addEventListener('change', function () {
+        state.voiceName = vsel.value;
+        saveVoicePrefs();
+        pickVoice();
+        speakSample();
+      });
+    }
+    var rateWrap = $('rateSwitch');
+    if (rateWrap) {
+      rateWrap.addEventListener('click', function (e) {
+        var b = e.target.closest('[data-rate]');
+        if (!b) return;
+        state.rate = Number(b.getAttribute('data-rate')) || 1;
+        saveVoicePrefs();
+        renderVoiceSelect();
+        speakSample();
+      });
+    }
+    var vtest = $('voiceTest'); if (vtest) vtest.addEventListener('click', speakSample);
     var s15 = $('sleep15'), s30 = $('sleep30'), sc = $('sleepCancel');
     if (s15) s15.addEventListener('click', function () { startSleep(15); });
     if (s30) s30.addEventListener('click', function () { startSleep(30); });
@@ -1024,8 +1161,8 @@
     select(startIdx, { broadcast: false });
     updateSoundButton();
     // 첫 방송 자막은 정적으로 들어 있는 문장을 그대로 두고, 방송은 소리를 켰을 때 시작
-    var cap = $('bcCaption');
-    if (cap) cap.textContent = '치직— ' + stations[startIdx].freqText + ' MHz · 방송을 들으려면 「소리 켜기」를 누르세요.';
+    idleCaption(stations[startIdx]);
+    renderVoiceSelect();
     loadWeather();
   }
 
